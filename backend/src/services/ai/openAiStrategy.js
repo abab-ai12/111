@@ -20,6 +20,7 @@ class OpenAiRecipeStrategy extends AiRecipeStrategy {
       ? '这是“随机一菜”功能，请只生成一道有惊喜感、完整可执行、适合今日推荐的菜，不要像批量生成那样列多个备选。'
       : '';
     const preferenceInstruction = buildPreferenceInstruction(options.preferences);
+    const excludedTitleInstruction = buildExcludedTitleInstruction(options.excludedTitles);
 
     const response = await fetch(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
@@ -37,7 +38,7 @@ class OpenAiRecipeStrategy extends AiRecipeStrategy {
           },
           {
             role: 'user',
-            content: `请根据这些食材生成 ${count} 道可执行菜谱：${ingredients.join('、')}。${batchLabel}${randomInstruction}${preferenceInstruction}摘要用于卡片预览，详细步骤用于点开后查看。`
+            content: `请根据这些食材生成 ${count} 道可执行菜谱：${ingredients.join('、')}。${batchLabel}${randomInstruction}${preferenceInstruction}${excludedTitleInstruction}摘要用于卡片预览，详细步骤用于点开后查看。`
           }
         ]
       })
@@ -85,6 +86,14 @@ function parseRecipesJson(content) {
   }
 
   return parsed.recipes;
+}
+
+function buildExcludedTitleInstruction(excludedTitles = []) {
+  const titles = Array.isArray(excludedTitles)
+    ? excludedTitles.map((title) => String(title || '').trim()).filter(Boolean).slice(0, 40)
+    : [];
+
+  return titles.length > 0 ? `不要生成这些已经出现过的菜名，也不要生成同名或高度相似菜品：${titles.join('、')}。` : '';
 }
 
 module.exports = OpenAiRecipeStrategy;

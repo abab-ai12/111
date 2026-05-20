@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Settings, Key, Image as ImageIcon, Upload, Link as LinkIcon, Cpu, User, Users, BarChart3, BookOpen, Trash2, UserPlus, Search, ClipboardList } from 'lucide-react';
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import axios from 'axios';
 import apiClient from '../api/client';
 import { RecipeVisual, buildRecipeSummary } from '../utils/recipeImages';
@@ -646,6 +647,90 @@ export default function Admin({ isAuthenticated, userRole, appearance, setAppear
   const userDeleteCount = userDeleteTarget?.type === 'single'
     ? 1
     : userDeleteTarget?.ids.length || 0;
+  const recipeDeleteModal = recipeDeleteTarget && createPortal(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 px-4">
+      <div className="w-full max-w-md rounded-2xl bg-white shadow-xl border border-gray-100">
+        <div className="p-6">
+          <div className="mb-4 flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-50 text-red-600">
+              <Trash2 size={20} />
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900">{t('admin_confirm_delete_recipe_title')}</h2>
+              <p className="text-sm text-gray-500">{t('admin_confirm_delete_recipe_desc')}</p>
+            </div>
+          </div>
+          <p className="text-sm leading-6 text-gray-600">
+            {recipeDeleteTarget.type === 'single'
+              ? t('admin_confirm_delete_recipe', { title: recipeDeleteTarget.title })
+              : t('admin_confirm_delete_recipes', { count: recipeDeleteCount })}
+          </p>
+        </div>
+        <div className="flex justify-end gap-3 border-t border-gray-100 bg-gray-50 px-6 py-4">
+          <button
+            type="button"
+            onClick={() => setRecipeDeleteTarget(null)}
+            disabled={isDeletingRecipes}
+            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          >
+            {t('admin_cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleConfirmDeleteRecipes}
+            disabled={isDeletingRecipes}
+            className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+          >
+            <Trash2 size={16} />
+            {isDeletingRecipes ? t('admin_deleting') : `${t('admin_confirm_delete')}${recipeDeleteCount > 1 ? ` (${recipeDeleteCount})` : ''}`}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+  const userDeleteModal = userDeleteTarget && createPortal(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 px-4">
+      <div className="w-full max-w-md rounded-2xl bg-white shadow-xl border border-gray-100">
+        <div className="p-6">
+          <div className="mb-4 flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-50 text-red-600">
+              <Trash2 size={20} />
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900">{t('admin_confirm_delete_user_title')}</h2>
+              <p className="text-sm text-gray-500">{t('admin_confirm_delete_user_desc')}</p>
+            </div>
+          </div>
+          <p className="text-sm leading-6 text-gray-600">
+            {userDeleteTarget.type === 'single'
+              ? t('admin_delete_user_confirm', { username: userDeleteTarget.username })
+              : t('admin_bulk_delete_users_confirm', { count: userDeleteCount })}
+          </p>
+        </div>
+        <div className="flex justify-end gap-3 border-t border-gray-100 bg-gray-50 px-6 py-4">
+          <button
+            type="button"
+            onClick={() => setUserDeleteTarget(null)}
+            disabled={isDeletingUsers}
+            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          >
+            {t('admin_cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleConfirmDeleteUsers}
+            disabled={isDeletingUsers}
+            className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+          >
+            <Trash2 size={16} />
+            {isDeletingUsers ? t('admin_deleting') : `${t('admin_confirm_delete')}${userDeleteCount > 1 ? ` (${userDeleteCount})` : ''}`}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
 
   if (!isAuthenticated || userRole !== 'admin') {
     return (
@@ -1491,88 +1576,8 @@ export default function Admin({ isAuthenticated, userRole, appearance, setAppear
           )}
         </div>
       </div>
-      {recipeDeleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4">
-          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl border border-gray-100">
-            <div className="p-6">
-              <div className="mb-4 flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-50 text-red-600">
-                  <Trash2 size={20} />
-                </div>
-                <div>
-                  <h2 className="text-lg font-semibold text-gray-900">{t('admin_confirm_delete_recipe_title')}</h2>
-                  <p className="text-sm text-gray-500">{t('admin_confirm_delete_recipe_desc')}</p>
-                </div>
-              </div>
-              <p className="text-sm leading-6 text-gray-600">
-                {recipeDeleteTarget.type === 'single'
-                  ? t('admin_confirm_delete_recipe', { title: recipeDeleteTarget.title })
-                  : t('admin_confirm_delete_recipes', { count: recipeDeleteCount })}
-              </p>
-            </div>
-            <div className="flex justify-end gap-3 border-t border-gray-100 bg-gray-50 px-6 py-4">
-              <button
-                type="button"
-                onClick={() => setRecipeDeleteTarget(null)}
-                disabled={isDeletingRecipes}
-                className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-              >
-                {t('admin_cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteRecipes}
-                disabled={isDeletingRecipes}
-                className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-              >
-                <Trash2 size={16} />
-                {isDeletingRecipes ? t('admin_deleting') : `${t('admin_confirm_delete')}${recipeDeleteCount > 1 ? ` (${recipeDeleteCount})` : ''}`}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-      {userDeleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4">
-          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl border border-gray-100">
-            <div className="p-6">
-              <div className="mb-4 flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-50 text-red-600">
-                  <Trash2 size={20} />
-                </div>
-                <div>
-                  <h2 className="text-lg font-semibold text-gray-900">{t('admin_confirm_delete_user_title')}</h2>
-                  <p className="text-sm text-gray-500">{t('admin_confirm_delete_user_desc')}</p>
-                </div>
-              </div>
-              <p className="text-sm leading-6 text-gray-600">
-                {userDeleteTarget.type === 'single'
-                  ? t('admin_delete_user_confirm', { username: userDeleteTarget.username })
-                  : t('admin_bulk_delete_users_confirm', { count: userDeleteCount })}
-              </p>
-            </div>
-            <div className="flex justify-end gap-3 border-t border-gray-100 bg-gray-50 px-6 py-4">
-              <button
-                type="button"
-                onClick={() => setUserDeleteTarget(null)}
-                disabled={isDeletingUsers}
-                className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-              >
-                {t('admin_cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteUsers}
-                disabled={isDeletingUsers}
-                className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-              >
-                <Trash2 size={16} />
-                {isDeletingUsers ? t('admin_deleting') : `${t('admin_confirm_delete')}${userDeleteCount > 1 ? ` (${userDeleteCount})` : ''}`}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {recipeDeleteModal}
+      {userDeleteModal}
     </div>
   );
 }

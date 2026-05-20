@@ -20,6 +20,7 @@ class GeminiRecipeStrategy extends AiRecipeStrategy {
       ? '这是“随机一菜”功能，请只生成一道有惊喜感、完整可执行、适合今日推荐的菜，不要像批量生成那样列多个备选。'
       : '';
     const preferenceInstruction = buildPreferenceInstruction(options.preferences);
+    const excludedTitleInstruction = buildExcludedTitleInstruction(options.excludedTitles);
 
     const response = await fetch(
       `${this.baseUrl}/models/${encodeURIComponent(this.model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`,
@@ -31,7 +32,7 @@ class GeminiRecipeStrategy extends AiRecipeStrategy {
             {
               parts: [
                 {
-                  text: `请根据这些食材生成 ${count} 道中文菜谱：${ingredients.join('、')}。${batchLabel}${randomInstruction}${preferenceInstruction}只返回 JSON：{"recipes":[{"title":"","ingredients":[],"summary":"","category":"","instructions":"","image_prompt":""}]}，不要 Markdown。category 只能是：炒菜、汤、凉拌、蒸菜、煎炸烤、主食、其他；如果生成多道菜，尽量覆盖不同分类。summary 用 40-80 个中文字符做卡片摘要；instructions 要详细、可执行，并包含编号步骤；image_prompt 用英文写一句菜品视觉描述。`
+                  text: `请根据这些食材生成 ${count} 道中文菜谱：${ingredients.join('、')}。${batchLabel}${randomInstruction}${preferenceInstruction}${excludedTitleInstruction}只返回 JSON：{"recipes":[{"title":"","ingredients":[],"summary":"","category":"","instructions":"","image_prompt":""}]}，不要 Markdown。category 只能是：炒菜、汤、凉拌、蒸菜、煎炸烤、主食、其他；如果生成多道菜，尽量覆盖不同分类。summary 用 40-80 个中文字符做卡片摘要；instructions 要详细、可执行，并包含编号步骤；image_prompt 用英文写一句菜品视觉描述。`
                 }
               ]
             }
@@ -83,6 +84,14 @@ function parseRecipesJson(content) {
   }
 
   return parsed.recipes;
+}
+
+function buildExcludedTitleInstruction(excludedTitles = []) {
+  const titles = Array.isArray(excludedTitles)
+    ? excludedTitles.map((title) => String(title || '').trim()).filter(Boolean).slice(0, 40)
+    : [];
+
+  return titles.length > 0 ? `不要生成这些已经出现过的菜名，也不要生成同名或高度相似菜品：${titles.join('、')}。` : '';
 }
 
 module.exports = GeminiRecipeStrategy;

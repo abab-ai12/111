@@ -14,12 +14,21 @@ function normalizeRecipes(recipes) {
   })).filter((recipe) => recipe.title && recipe.ingredients.length > 0 && recipe.instructions);
 }
 
-function dedupeRecipes(recipes) {
+function getRecipeDedupeKey(recipe) {
+  return String(recipe.title || '').trim().toLowerCase();
+}
+
+function dedupeRecipes(recipes, excludedTitles = []) {
   const seen = new Set();
   const deduped = [];
 
+  excludedTitles.forEach((title) => {
+    const key = String(title || '').trim().toLowerCase();
+    if (key) seen.add(key);
+  });
+
   for (const recipe of recipes) {
-    const key = `${recipe.title}|${recipe.instructions}`.toLowerCase();
+    const key = getRecipeDedupeKey(recipe);
     if (seen.has(key)) {
       continue;
     }
@@ -57,16 +66,19 @@ function createStrategy(settings) {
   throw error;
 }
 
-async function generateRecipes(ingredients, preferences = {}) {
+async function generateRecipes(ingredients, preferences = {}, options = {}) {
   const settings = await getSettings();
-  return generateRecipesWithSettings(ingredients, settings, preferences);
+  return generateRecipesWithSettings(ingredients, settings, preferences, options);
 }
 
-async function generateRecipesWithSettings(ingredients, settings, preferences = {}) {
+async function generateRecipesWithSettings(ingredients, settings, preferences = {}, options = {}) {
+  const count = Math.max(1, Math.min(Number(options.count || 4), 8));
+
   return generateRecipesWithSettingsAndOptions(ingredients, settings, {
-    count: 8,
-    parallelBatches: 3,
-    preferences
+    count,
+    parallelBatches: Math.min(2, count),
+    preferences,
+    excludedTitles: options.excludedTitles || []
   });
 }
 
@@ -95,7 +107,8 @@ async function generateRecipesWithSettingsAndOptions(ingredients, settings, opti
       count: currentBatchSize,
       batchLabel: batchLabels[index % batchLabels.length],
       randomDish: Boolean(options.randomDish),
-      preferences: options.preferences || {}
+      preferences: options.preferences || {},
+      excludedTitles: options.excludedTitles || []
     });
   }).filter(Boolean);
 
@@ -104,7 +117,7 @@ async function generateRecipesWithSettingsAndOptions(ingredients, settings, opti
     .filter((result) => result.status === 'fulfilled')
     .flatMap((result) => result.value);
 
-  const normalized = dedupeRecipes(normalizeRecipes(recipes)).slice(0, count);
+  const normalized = dedupeRecipes(normalizeRecipes(recipes), options.excludedTitles || []).slice(0, count);
 
   if (normalized.length === 0) {
     const firstError = results.find((result) => result.status === 'rejected');

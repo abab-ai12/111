@@ -29,6 +29,7 @@ interface Recipe {
 
 const ALL_RECIPE_FILTER = '全部';
 const OTHER_RECIPE_CATEGORY = '其他';
+const RECIPE_BATCH_SIZE = 4;
 
 const RECIPE_FILTERS = [
   { value: ALL_RECIPE_FILTER, labelKey: 'home_filter_all' },
@@ -180,12 +181,51 @@ export default function Home({ heroImage, heroTitle, heroSubtitle, heroTitleEn, 
     return data?.message || t('home_generate_error');
   };
 
-  const handleGenerate = async () => {
+  const collectActiveIngredients = () => {
     const activeTokens = [...ingredientsTags];
     if (ingredientInput.trim()) {
       const tokens = ingredientInput.split(/[,，\s\n]+/).filter(Boolean);
       activeTokens.push(...tokens);
     }
+
+    return activeTokens;
+  };
+
+  const mergeGeneratedRecipes = (currentRecipes: Recipe[], nextRecipes: Recipe[]) => {
+    const seen = new Set(currentRecipes.map((recipe) => recipe.title.trim().toLowerCase()));
+    const merged = [...currentRecipes];
+
+    nextRecipes.forEach((recipe) => {
+      const key = recipe.title.trim().toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(recipe);
+      }
+    });
+
+    return merged;
+  };
+
+  const syncSavedRecipeIdsFromRecipes = (nextRecipes: Recipe[]) => {
+    const savedIds = nextRecipes.filter((recipe: Recipe) => recipe.is_saved && recipe.id).map((recipe: Recipe) => recipe.id as number);
+    if (savedIds.length > 0) {
+      setSavedRecipeIds(new Set(writeSavedRecipeIds([...readSavedRecipeIds(), ...savedIds])));
+    }
+  };
+
+  const requestRecipes = async (activeTokens: string[], excludedTitles: string[] = []) => {
+    const res = await apiClient.post('/api/recipes/generate', {
+      ingredients: activeTokens,
+      preferences: buildPreferences(),
+      count: RECIPE_BATCH_SIZE,
+      excludedTitles
+    });
+
+    return Array.isArray(res.data?.recipes) ? res.data.recipes : [];
+  };
+
+  const handleGenerate = async () => {
+    const activeTokens = collectActiveIngredients();
 
     if (activeTokens.length === 0) return;
 
@@ -196,18 +236,32 @@ export default function Home({ heroImage, heroTitle, heroSubtitle, heroTitleEn, 
     startGenerationStatus(false);
 
     try {
-      const res = await apiClient.post('/api/recipes/generate', {
-        ingredients: activeTokens,
-        preferences: buildPreferences()
-      });
-      if (res.data && res.data.recipes) {
-        const nextRecipes = res.data.recipes;
-        setRecipes(nextRecipes);
-        const savedIds = nextRecipes.filter((recipe: Recipe) => recipe.is_saved && recipe.id).map((recipe: Recipe) => recipe.id as number);
-        if (savedIds.length > 0) {
-          setSavedRecipeIds(new Set(writeSavedRecipeIds([...readSavedRecipeIds(), ...savedIds])));
-        }
-      }
+      const nextRecipes = await requestRecipes(activeTokens);
+      setRecipes(nextRecipes);
+      syncSavedRecipeIdsFromRecipes(nextRecipes);
+    } catch (err: any) {
+      console.error(err);
+      setErrorMsg(getRecipeGenerationError(err));
+    } finally {
+      setIsGenerating(false);
+      clearGenerationStatusTimers();
+      setGenerationStatus('');
+    }
+  };
+
+  const handleGenerateMore = async () => {
+    const activeTokens = collectActiveIngredients();
+
+    if (activeTokens.length === 0) return;
+
+    setIsGenerating(true);
+    setErrorMsg('');
+    startGenerationStatus(false);
+
+    try {
+      const nextRecipes = await requestRecipes(activeTokens, recipes.map((recipe) => recipe.title));
+      setRecipes((current) => mergeGeneratedRecipes(current, nextRecipes));
+      syncSavedRecipeIdsFromRecipes(nextRecipes);
     } catch (err: any) {
       console.error(err);
       setErrorMsg(getRecipeGenerationError(err));
@@ -494,9 +548,20 @@ export default function Home({ heroImage, heroTitle, heroSubtitle, heroTitleEn, 
       {/* Generated Recipes Section */}
       {recipes.length > 0 && (
         <div className="max-w-5xl mx-auto px-4 pb-12">
-          <h2 className="text-2xl md:text-3xl font-extrabold text-zinc-900 dark:text-white mb-6 flex items-center gap-2.5">
-            <Sparkles className="text-orange-500" /> {t('home_generated_title')}
-          </h2>
+          <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className="text-2xl md:text-3xl font-extrabold text-zinc-900 dark:text-white flex items-center gap-2.5">
+              <Sparkles className="text-orange-500" /> {t('home_generated_title')}
+            </h2>
+            <button
+              type="button"
+              onClick={handleGenerateMore}
+              disabled={isGenerating || isRandoming}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-orange-500 px-5 py-2.5 text-sm font-extrabold text-white shadow-md transition-all duration-200 hover:bg-orange-600 disabled:bg-orange-400 disabled:opacity-70 ios-active-scale cursor-pointer"
+            >
+              <Sparkles size={16} className={isGenerating ? 'animate-spin' : ''} />
+              {isGenerating ? t('home_generating') : t('home_generate_more')}
+            </button>
+          </div>
           <div className="mb-6 flex flex-wrap gap-2">
             {RECIPE_FILTERS.map((filter) => (
               <button
@@ -522,7 +587,7 @@ export default function Home({ heroImage, heroTitle, heroSubtitle, heroTitleEn, 
                     onClick={() => openRecipeDetail(recipe)}
                     className="block w-full text-left cursor-pointer group"
                   >
-                    <RecipeVisual recipe={recipe} className="h-56 bg-orange-50 dark:bg-zinc-950/40 group-hover:scale-105 transition-transform duration-500" />
+                    <RecipeVisual recipe={recipe} className="h-56 bg-orange-50 dark:bg-zinc-950/40" />
 
                     <div className="p-6">
                       <p className="text-sm leading-6 text-zinc-600 dark:text-zinc-300 font-medium">{buildRecipeSummary(recipe)}</p>
@@ -555,6 +620,17 @@ export default function Home({ heroImage, heroTitle, heroSubtitle, heroTitleEn, 
               {t('home_no_category')}
             </div>
           )}
+          <div className="mt-8 flex justify-center">
+            <button
+              type="button"
+              onClick={handleGenerateMore}
+              disabled={isGenerating || isRandoming}
+              className="inline-flex items-center gap-2 rounded-full bg-orange-500 px-6 py-3 text-sm font-extrabold text-white shadow-md transition-all duration-200 hover:bg-orange-600 disabled:bg-orange-400 disabled:opacity-70 ios-active-scale cursor-pointer"
+            >
+              <Sparkles size={16} className={isGenerating ? 'animate-spin' : ''} />
+              {isGenerating ? t('home_generating') : t('home_generate_more')}
+            </button>
+          </div>
         </div>
       )}
 

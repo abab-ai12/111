@@ -41,7 +41,16 @@ class MockRecipeStrategy extends AiRecipeStrategy {
       }
     ];
 
-    return templates.slice(0, count).map((template) => ({
+    const excludedTitles = new Set(
+      (Array.isArray(options.excludedTitles) ? options.excludedTitles : [])
+        .map((title) => String(title || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+
+    return templates
+      .filter((template) => !excludedTitles.has(String(template.title || '').trim().toLowerCase()))
+      .slice(0, count)
+      .map((template) => ({
       title: template.title,
       ingredients: cleanIngredients,
       summary: template.summary,
@@ -51,8 +60,8 @@ class MockRecipeStrategy extends AiRecipeStrategy {
         '将食材清洗并切成适口大小。',
         ...template.steps
       ].join('\n'),
-      image_prompt: `${template.title}, ${template.category}, Chinese home cooking`
-    }));
+        image_prompt: `${template.title}, ${template.category}, Chinese home cooking`
+      }));
   }
 }
 

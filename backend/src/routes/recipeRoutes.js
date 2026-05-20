@@ -7,7 +7,7 @@ const { presentRecipe } = require('../utils/recipePresenter');
 const { buildFallbackGeneratedImage, searchTheMealDbImage } = require('../services/themealdbImageService');
 const { writeUsageLog } = require('../services/usageLogService');
 const { createRecipeVersion, getRecipeVersion, getRecipeVersions } = require('../services/recipeVersionService');
-const { validateIngredients } = require('../utils/ingredientValidator');
+const { validateIngredientsWithSettings } = require('../services/ai/ingredientValidationService');
 
 const router = express.Router();
 const recipeGenerationLimiter = createRateLimiter({
@@ -114,6 +114,17 @@ function normalizeRecipePreferences(rawPreferences = {}) {
   };
 }
 
+function normalizeRecipeCount(value) {
+  const count = Number(value);
+  return Number.isInteger(count) && count > 0 && count <= 8 ? count : 4;
+}
+
+function normalizeExcludedTitles(value) {
+  return Array.isArray(value)
+    ? value.map((item) => String(item || '').trim()).filter(Boolean).slice(0, 80)
+    : [];
+}
+
 function validateRecipePayload(payload) {
   const title = String(payload.title || '').trim();
   const ingredients = Array.isArray(payload.ingredients)
@@ -150,7 +161,7 @@ router.post('/generate', recipeGenerationLimiter, optionalAuthenticateToken, asy
     const {
       ingredients: cleanIngredients,
       invalidIngredients
-    } = validateIngredients(ingredients);
+    } = await validateIngredientsWithSettings(ingredients);
 
     if (cleanIngredients.length === 0) {
       return res.status(400).json({ message: 'ingredients must include at least one valid item' });
@@ -165,7 +176,9 @@ router.post('/generate', recipeGenerationLimiter, optionalAuthenticateToken, asy
     }
 
     const preferences = normalizeRecipePreferences(req.body?.preferences);
-    const generatedRecipes = await generateRecipes(cleanIngredients, preferences);
+    const count = normalizeRecipeCount(req.body?.count);
+    const excludedTitles = normalizeExcludedTitles(req.body?.excludedTitles);
+    const generatedRecipes = await generateRecipes(cleanIngredients, preferences, { count, excludedTitles });
     const recipes = await attachSavedState(await persistGeneratedRecipes(generatedRecipes), req.user?.id);
     await writeUsageLog(req, {
       action: 'recipe.generate',
@@ -175,6 +188,8 @@ router.post('/generate', recipeGenerationLimiter, optionalAuthenticateToken, asy
       metadata: {
         ingredients: cleanIngredients,
         preferences,
+        count,
+        excludedTitles,
         recipeIds: recipes.map((recipe) => recipe.id).filter(Boolean),
         titles: recipes.map((recipe) => recipe.title)
       }

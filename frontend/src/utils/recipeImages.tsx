@@ -93,13 +93,13 @@ export function RecipeVisual({ recipe, className = '' }: { recipe: RecipeImageIn
   const imageUrl = matchedImage || getRecipeImageUrl(recipe);
 
   return (
-    <div className={`relative overflow-hidden ${className}`} style={getRecipeImageFallback(recipe)}>
+    <div className={`relative isolate overflow-hidden ${className}`} style={getRecipeImageFallback(recipe)}>
       {!imageFailed && (
         <img
           key={imageUrl}
           src={imageUrl}
           alt={recipe.title}
-          className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+          className="absolute -inset-px h-[calc(100%+2px)] w-[calc(100%+2px)] max-w-none object-cover transition-transform duration-700 ease-out group-hover:scale-105"
           loading="lazy"
           onError={() => {
             setImageFailed(true);

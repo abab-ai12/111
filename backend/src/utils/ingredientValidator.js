@@ -4,7 +4,7 @@ const CHINESE_INGREDIENT_KEYWORDS = [
   '米', '面', '粉', '粥', '饭', '蛋', '肉', '鸡', '鸭', '鹅', '鱼', '虾', '蟹', '贝', '牛', '羊', '猪',
   '排骨', '五花', '里脊', '火腿', '香肠', '培根', '豆', '腐', '菇', '菌', '菜', '瓜', '椒', '茄',
   '葱', '姜', '蒜', '番茄', '西红柿', '土豆', '萝卜', '玉米', '南瓜', '莲藕', '山药', '芹菜',
-  '菠菜', '生菜', '白菜', '韭菜', '花菜', '西兰花', '香菜', '水果', '苹果', '香蕉', '橙', '柠檬',
+  '菠菜', '生菜', '白菜', '韭菜', '花菜', '西兰花', '香菜', '秋葵', '水果', '苹果', '香蕉', '橙', '柠檬',
   '奶', '芝士', '黄油', '油', '盐', '糖', '醋', '酱', '料酒', '花椒', '八角', '桂皮', '香叶',
   '辣椒', '胡椒', '淀粉', '面包', '燕麦', '花生', '芝麻', '核桃', '红枣', '枸杞'
 ];
@@ -14,7 +14,7 @@ const ENGLISH_INGREDIENT_KEYWORDS = [
   'pork', 'lamb', 'mutton', 'fish', 'bass', 'salmon', 'tuna', 'shrimp', 'prawn', 'crab', 'clam',
   'mussel', 'scallop', 'tofu', 'bean', 'pea', 'lentil', 'mushroom', 'enoki', 'tomato', 'potato',
   'carrot', 'onion', 'garlic', 'ginger', 'scallion', 'cabbage', 'lettuce', 'spinach', 'broccoli',
-  'cauliflower', 'celery', 'pepper', 'chili', 'chilli', 'eggplant', 'aubergine', 'corn', 'pumpkin',
+  'cauliflower', 'celery', 'pepper', 'chili', 'chilli', 'eggplant', 'aubergine', 'okra', 'corn', 'pumpkin',
   'cucumber', 'zucchini', 'leek', 'cilantro', 'coriander', 'parsley', 'apple', 'banana', 'orange',
   'lemon', 'lime', 'milk', 'cheese', 'butter', 'cream', 'yogurt', 'oil', 'salt', 'sugar', 'vinegar',
   'sauce', 'soy', 'oyster', 'wine', 'starch', 'peppercorn', 'anise', 'cinnamon', 'bay', 'peanut',
@@ -51,19 +51,23 @@ function containsKeyword(ingredient, keywords) {
 }
 
 function looksLikeIngredient(ingredient) {
+  return classifyIngredient(ingredient) === 'valid';
+}
+
+function classifyIngredient(ingredient) {
   const normalized = normalizeIngredient(ingredient);
-  if (hasInvalidShape(normalized)) return false;
-  if (NON_INGREDIENT_PATTERNS.some((pattern) => pattern.test(normalized))) return false;
+  if (hasInvalidShape(normalized)) return 'invalid';
+  if (NON_INGREDIENT_PATTERNS.some((pattern) => pattern.test(normalized))) return 'invalid';
 
   if (/[\u4e00-\u9fff]/.test(normalized)) {
-    return containsKeyword(normalized, CHINESE_INGREDIENT_KEYWORDS);
+    return containsKeyword(normalized, CHINESE_INGREDIENT_KEYWORDS) ? 'valid' : 'unknown';
   }
 
   if (/^[a-z][a-z\s-]*$/i.test(normalized)) {
-    return containsKeyword(normalized, ENGLISH_INGREDIENT_KEYWORDS);
+    return containsKeyword(normalized, ENGLISH_INGREDIENT_KEYWORDS) ? 'valid' : 'unknown';
   }
 
-  return false;
+  return 'unknown';
 }
 
 function validateIngredients(rawIngredients) {
@@ -71,16 +75,27 @@ function validateIngredients(rawIngredients) {
     ? rawIngredients.map(normalizeIngredient).filter(Boolean)
     : [];
 
-  const invalidIngredients = ingredients.filter((ingredient) => !looksLikeIngredient(ingredient));
+  const classifications = ingredients.map((ingredient) => ({
+    ingredient,
+    classification: classifyIngredient(ingredient)
+  }));
+  const invalidIngredients = classifications
+    .filter((item) => item.classification !== 'valid')
+    .map((item) => item.ingredient);
+  const unknownIngredients = classifications
+    .filter((item) => item.classification === 'unknown')
+    .map((item) => item.ingredient);
 
   return {
     ingredients,
     invalidIngredients,
+    unknownIngredients,
     isValid: ingredients.length > 0 && invalidIngredients.length === 0
   };
 }
 
 module.exports = {
+  classifyIngredient,
   looksLikeIngredient,
   normalizeIngredient,
   validateIngredients
